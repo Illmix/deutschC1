@@ -1,7 +1,9 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sections } from '../content'
 import { PageHeader } from '../components/ui'
-import { useAttempts } from '../hooks'
+import { useAttempts, useRecordings } from '../hooks'
+import { clearSession } from '../db'
 import { computeProgress, overallAvg } from '../progress'
 import type { SectionProgress } from '../progress'
 
@@ -71,7 +73,19 @@ function SectionCard({ p, path }: { p: SectionProgress; path: string }) {
 }
 
 export default function Dashboard() {
-  const { attempts, loading } = useAttempts()
+  const { attempts, loading, refresh } = useAttempts()
+  const { refresh: refreshRecordings } = useRecordings()
+  const [confirming, setConfirming] = useState(false)
+  const [clearing, setClearing] = useState(false)
+
+  async function handleClear() {
+    setClearing(true)
+    await clearSession()
+    await Promise.all([refresh(), refreshRecordings()])
+    setClearing(false)
+    setConfirming(false)
+  }
+
   const progress = computeProgress(attempts)
   const avg = overallAvg(progress)
   const totalAttempts = attempts.length
@@ -81,12 +95,43 @@ export default function Dashboard() {
   return (
     <div className="flex min-h-screen flex-col">
       <PageHeader title="Личный кабинет" titleRu="Dashboard · telc Deutsch C1 Hochschule">
-        <Link
-          to="/simulation"
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
-        >
-          Симуляция экзамена →
-        </Link>
+        <div className="flex items-center gap-3">
+          {confirming ? (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-slate-600">Весь прогресс будет удалён. Точно?</span>
+              <button
+                type="button"
+                onClick={handleClear}
+                disabled={clearing}
+                className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {clearing ? 'Удаление…' : 'Да, очистить'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirming(false)}
+                disabled={clearing}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Отмена
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+            >
+              Очистить сессию
+            </button>
+          )}
+          <Link
+            to="/simulation"
+            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+          >
+            Симуляция экзамена →
+          </Link>
+        </div>
       </PageHeader>
 
       <div className="px-8 py-6">

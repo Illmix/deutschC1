@@ -63,3 +63,16 @@ export async function getRecordings(): Promise<Recording[]> {
 export async function deleteRecording(id: string): Promise<void> {
   await (await db()).delete('recordings', id)
 }
+
+// ── Session reset ─────────────────────────────────────────────────────────
+// Wipe everything the user has produced (attempts + recordings) in one go.
+
+export async function clearSession(): Promise<void> {
+  const d = await db()
+  const tx = d.transaction(['attempts', 'recordings'], 'readwrite')
+  await Promise.all([
+    tx.objectStore('attempts').clear(),
+    tx.objectStore('recordings').clear(),
+    tx.done,
+  ])
+}
