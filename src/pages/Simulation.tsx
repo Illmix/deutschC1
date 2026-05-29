@@ -5,19 +5,53 @@ import DragGaps from '../components/exercises/DragGaps'
 import SbGapText from '../components/exercises/SbGapText'
 import ChoiceQuestions from '../components/exercises/ChoiceQuestions'
 import HoerGapFill from '../components/exercises/HoerGapFill'
+import Teil2Zuordnung from '../components/exercises/Teil2Zuordnung'
+import Teil3Rfx from '../components/exercises/Teil3Rfx'
 import AudioPlayer from '../components/AudioPlayer'
+import HighlightableText from '../components/HighlightableText'
 import { makeId, useAttempts } from '../hooks'
 import type { ExerciseResult } from '../components/exercises/result'
+import type { HoerTask, LesenTask, SbTask, SchreibenTopic, SprechenTopic } from '../types'
 
 const TOTAL_MINUTES = 90
 
-const steps = [
-  { key: 'lesen', label: 'Leseverstehen' },
-  { key: 'sprachbausteine', label: 'Sprachbausteine' },
-  { key: 'hoeren', label: 'Hörverstehen' },
+const STEPS = [
+  { key: 'lv1', label: 'Lesen Teil 1' },
+  { key: 'lv2', label: 'Lesen Teil 2' },
+  { key: 'lv3', label: 'Lesen Teil 3' },
+  { key: 'sb', label: 'Sprachbausteine' },
+  { key: 'hv', label: 'Hörverstehen' },
   { key: 'schreiben', label: 'Schriftlicher Ausdruck' },
   { key: 'sprechen', label: 'Mündlicher Ausdruck' },
 ] as const
+
+// Steps whose results count toward the automatic score.
+const SCORED_KEYS = ['lv1', 'lv2', 'lv3', 'sb', 'hv'] as const
+
+interface ExamSelection {
+  t1: LesenTask
+  t2: LesenTask
+  t3: LesenTask
+  sb: SbTask
+  hv: HoerTask
+  schreib: SchreibenTopic
+  sprech: SprechenTopic
+}
+
+const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)]
+
+function buildExam(): ExamSelection {
+  const teil = (n: string) => lesenTasks.filter((t) => t.id.includes(n))
+  return {
+    t1: pick(teil('teil1')),
+    t2: pick(teil('teil2')),
+    t3: pick(teil('teil3')),
+    sb: pick(sbTasks),
+    hv: pick(hoerTasks),
+    schreib: pick(schreibenTopics),
+    sprech: pick(sprechenTopics),
+  }
+}
 
 function fmt(sec: number) {
   const h = Math.floor(sec / 3600)
@@ -26,8 +60,39 @@ function fmt(sec: number) {
   return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
 }
 
+/** Renders a Leseverstehen task by its exercise kind. */
+function LesenExercise({
+  task,
+  onChecked,
+}: {
+  task: LesenTask
+  onChecked: (r: ExerciseResult) => void
+}) {
+  if (task.exercise.kind === 'drag-gaps') {
+    return (
+      <div className="h-[calc(100%-3rem)]">
+        <DragGaps exercise={task.exercise} onChecked={onChecked} />
+      </div>
+    )
+  }
+  return (
+    <div className="grid h-[calc(100%-3rem)] grid-cols-1 gap-6 lg:grid-cols-2">
+      <HighlightableText text={task.passage} />
+      <div className="overflow-y-auto">
+        {task.exercise.kind === 'rfx' ? (
+          <Teil3Rfx exercise={task.exercise} onChecked={onChecked} />
+        ) : task.exercise.kind === 'zuordnung' ? (
+          <Teil2Zuordnung exercise={task.exercise} onChecked={onChecked} />
+        ) : (
+          <ChoiceQuestions questions={task.exercise.questions} onChecked={onChecked} />
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function Simulation() {
-  const [started, setStarted] = useState(false)
+  const [exam, setExam] = useState<ExamSelection | null>(null)
   const [step, setStep] = useState(0)
   const [done, setDone] = useState(false)
   const [results, setResults] = useState<Record<string, ExerciseResult>>({})
@@ -36,8 +101,10 @@ export default function Simulation() {
   const timerRef = useRef<number | null>(null)
   const { save } = useAttempts()
 
+  const running = exam !== null && !done
+
   useEffect(() => {
-    if (started && !done) {
+    if (running) {
       timerRef.current = window.setInterval(() => {
         setRemaining((r) => {
           if (r <= 1) {
@@ -52,10 +119,25 @@ export default function Simulation() {
     return () => {
       if (timerRef.current) window.clearInterval(timerRef.current)
     }
-  }, [started, done])
+  }, [running])
 
-  function record(section: string, taskId: string, taskTitle: string, r: ExerciseResult) {
-    setResults((prev) => ({ ...prev, [section]: r }))
+  function start() {
+    setExam(buildExam())
+    setStep(0)
+    setDone(false)
+    setResults({})
+    setEssay('')
+    setRemaining(TOTAL_MINUTES * 60)
+  }
+
+  function record(
+    stepKey: string,
+    section: string,
+    taskId: string,
+    taskTitle: string,
+    r: ExerciseResult,
+  ) {
+    setResults((prev) => ({ ...prev, [stepKey]: r }))
     void save({
       id: makeId('att'),
       section: section as never,
@@ -69,13 +151,12 @@ export default function Simulation() {
   }
 
   function finish() {
-    // persist essay as an attempt
-    if (essay.trim()) {
+    if (exam && essay.trim()) {
       void save({
         id: makeId('att'),
         section: 'schreiben',
-        taskId: schreibenTopics[0].id,
-        taskTitle: `[Simulation] ${schreibenTopics[0].title}`,
+        taskId: exam.schreib.id,
+        taskTitle: `[Simulation] ${exam.schreib.title}`,
         date: Date.now(),
         score: 0,
         maxScore: 0,
@@ -86,22 +167,21 @@ export default function Simulation() {
     setDone(true)
   }
 
-  if (!started) {
+  // ── Start screen ──────────────────────────────────────────────────────────
+  if (!exam) {
     return (
       <div className="flex min-h-screen flex-col">
         <PageHeader title="Симуляция экзамена" titleRu="Prüfungssimulation" />
         <div className="grid flex-1 place-items-center px-8 py-10">
           <div className="max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-            <h2 className="text-xl font-semibold text-slate-900">
-              Alle Prüfungsteile am Stück
-            </h2>
+            <h2 className="text-xl font-semibold text-slate-900">Alle Prüfungsteile am Stück</h2>
             <p className="mt-3 text-slate-600">
-              Du durchläufst Leseverstehen, Sprachbausteine, Hörverstehen,
-              Schriftlichen und Mündlichen Ausdruck nacheinander — mit{' '}
-              <strong>einem gemeinsamen Timer ({TOTAL_MINUTES} Minuten)</strong>.
-              Wie unter echten Bedingungen.
+              Leseverstehen (Teil 1–3), Sprachbausteine, Hörverstehen, Schriftlicher und
+              Mündlicher Ausdruck nacheinander — mit{' '}
+              <strong>einem gemeinsamen Timer ({TOTAL_MINUTES} Minuten)</strong>. Bei jedem Start
+              werden die Aufgaben <strong>neu zusammengestellt</strong>.
             </p>
-            <Button className="mt-6" onClick={() => setStarted(true)}>
+            <Button className="mt-6" onClick={start}>
               Simulation starten
             </Button>
           </div>
@@ -110,13 +190,24 @@ export default function Simulation() {
     )
   }
 
+  // ── Result screen ─────────────────────────────────────────────────────────
   if (done) {
-    const auto = ['lesen', 'sprachbausteine', 'hoeren']
-      .map((k) => results[k])
-      .filter(Boolean) as ExerciseResult[]
-    const score = auto.reduce((s, r) => s + r.score, 0)
-    const max = auto.reduce((s, r) => s + r.max, 0)
+    const scored = SCORED_KEYS.map((k) => results[k]).filter(Boolean) as ExerciseResult[]
+    const score = scored.reduce((s, r) => s + r.score, 0)
+    const max = scored.reduce((s, r) => s + r.max, 0)
     const pct = max > 0 ? Math.round((score / max) * 100) : 0
+    const lesen = (['lv1', 'lv2', 'lv3'] as const).map((k) => results[k]).filter(Boolean)
+    const lesenScore = lesen.reduce((s, r) => s + r.score, 0)
+    const lesenMax = lesen.reduce((s, r) => s + r.max, 0)
+    const line = (label: string, r?: ExerciseResult) =>
+      r ? (
+        <div className="flex justify-between text-sm">
+          <span className="text-slate-600">{label}</span>
+          <span className="font-medium text-slate-800">
+            {r.score}/{r.max}
+          </span>
+        </div>
+      ) : null
     return (
       <div className="flex min-h-screen flex-col">
         <PageHeader title="Симуляция экзамена" titleRu="Ergebnis" />
@@ -125,26 +216,26 @@ export default function Simulation() {
             <h2 className="text-xl font-semibold text-slate-900">Simulation beendet</h2>
             <div className="my-6 text-5xl font-bold text-brand-600">{pct}%</div>
             <p className="text-slate-600">
-              Automatisch bewertet: <strong>{score}</strong> von <strong>{max}</strong>{' '}
-              Punkten (Lesen, Sprachbausteine, Hören).
+              Automatisch bewertet: <strong>{score}</strong> von <strong>{max}</strong> Punkten.
             </p>
-            <p className="mt-2 text-sm text-slate-500">
+            <div className="mx-auto mt-5 max-w-xs space-y-1 rounded-lg bg-slate-50 p-4 text-left">
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-600">Leseverstehen (Teil 1–3)</span>
+                <span className="font-medium text-slate-800">
+                  {lesenScore}/{lesenMax}
+                </span>
+              </div>
+              {line('Sprachbausteine', results.sb)}
+              {line('Hörverstehen', results.hv)}
+            </div>
+            <p className="mt-4 text-sm text-slate-500">
               Essay und Aufnahme findest du im Verlauf zur Selbstkorrektur.
             </p>
             <div className="mt-6 flex justify-center gap-3">
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setStarted(false)
-                  setDone(false)
-                  setStep(0)
-                  setResults({})
-                  setEssay('')
-                  setRemaining(TOTAL_MINUTES * 60)
-                }}
-              >
-                Neue Simulation
+              <Button variant="secondary" onClick={() => setExam(null)}>
+                Zurück
               </Button>
+              <Button onClick={start}>Neue Simulation</Button>
             </div>
           </div>
         </div>
@@ -152,16 +243,12 @@ export default function Simulation() {
     )
   }
 
-  const lesenTask = lesenTasks[0]
-  const sbTask = sbTasks[0]
-  const hoerTask = hoerTasks[0]
-  const schreibTopic = schreibenTopics[0]
-  const sprechTopic = sprechenTopics[0]
-  const cur = steps[step].key
+  // ── Exam in progress ──────────────────────────────────────────────────────
+  const cur = STEPS[step].key
 
   return (
     <div className="flex h-screen flex-col">
-      <PageHeader title="Симуляция экзамена" titleRu={steps[step].label}>
+      <PageHeader title="Симуляция экзамена" titleRu={STEPS[step].label}>
         <span
           className={`rounded-md px-3 py-1.5 font-mono text-sm ${
             remaining < 300 ? 'bg-red-100 text-red-700' : 'bg-slate-100 text-slate-600'
@@ -172,9 +259,9 @@ export default function Simulation() {
       </PageHeader>
 
       {/* Stepper */}
-      <div className="flex items-center gap-2 border-b border-slate-200 bg-white px-8 py-3">
-        {steps.map((s, i) => (
-          <div key={s.key} className="flex items-center gap-2">
+      <div className="flex items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-8 py-3">
+        {STEPS.map((s, i) => (
+          <div key={s.key} className="flex shrink-0 items-center gap-2">
             <span
               className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${
                 i === step
@@ -187,58 +274,74 @@ export default function Simulation() {
               {i < step ? '✓' : i + 1}
             </span>
             <span
-              className={`hidden text-sm md:inline ${
+              className={`hidden text-sm lg:inline ${
                 i === step ? 'font-medium text-slate-800' : 'text-slate-400'
               }`}
             >
               {s.label}
             </span>
-            {i < steps.length - 1 && <span className="text-slate-300">→</span>}
+            {i < STEPS.length - 1 && <span className="text-slate-300">→</span>}
           </div>
         ))}
       </div>
 
       <div className="flex-1 overflow-y-auto px-8 py-5">
-        {cur === 'lesen' && (
+        {cur === 'lv1' && (
           <div className="h-full">
-            <p className="mb-3 text-sm text-slate-600">{lesenTask.instructions}</p>
-            {lesenTask.exercise.kind === 'drag-gaps' && (
-              <div className="h-[calc(100%-3rem)]">
-                <DragGaps
-                  exercise={lesenTask.exercise}
-                  onChecked={(r) => record('lesen', lesenTask.id, lesenTask.title, r)}
-                />
-              </div>
-            )}
+            <p className="mb-3 text-sm text-slate-600">{exam.t1.instructions}</p>
+            <LesenExercise
+              task={exam.t1}
+              onChecked={(r) => record('lv1', 'lesen', exam.t1.id, exam.t1.title, r)}
+            />
           </div>
         )}
 
-        {cur === 'sprachbausteine' && (
+        {cur === 'lv2' && (
           <div className="h-full">
-            <p className="mb-3 text-sm text-slate-600">{sbTask.instructions}</p>
+            <p className="mb-3 text-sm text-slate-600">{exam.t2.instructions}</p>
+            <LesenExercise
+              task={exam.t2}
+              onChecked={(r) => record('lv2', 'lesen', exam.t2.id, exam.t2.title, r)}
+            />
+          </div>
+        )}
+
+        {cur === 'lv3' && (
+          <div className="h-full">
+            <p className="mb-3 text-sm text-slate-600">{exam.t3.instructions}</p>
+            <LesenExercise
+              task={exam.t3}
+              onChecked={(r) => record('lv3', 'lesen', exam.t3.id, exam.t3.title, r)}
+            />
+          </div>
+        )}
+
+        {cur === 'sb' && (
+          <div className="h-full">
+            <p className="mb-3 text-sm text-slate-600">{exam.sb.instructions}</p>
             <div className="h-[calc(100%-3rem)]">
               <SbGapText
-                task={sbTask}
-                onChecked={(r) => record('sprachbausteine', sbTask.id, sbTask.title, r)}
+                task={exam.sb}
+                onChecked={(r) => record('sb', 'sprachbausteine', exam.sb.id, exam.sb.title, r)}
               />
             </div>
           </div>
         )}
 
-        {cur === 'hoeren' && (
+        {cur === 'hv' && (
           <div className="mx-auto max-w-3xl space-y-4">
-            <p className="text-sm text-slate-600">{hoerTask.instructions}</p>
-            <AudioPlayer src={hoerTask.audioSrc} transcript={hoerTask.transcript} />
+            <p className="text-sm text-slate-600">{exam.hv.instructions}</p>
+            <AudioPlayer src={exam.hv.audioSrc} transcript={exam.hv.transcript} />
             <div className="rounded-xl border border-slate-200 bg-white p-5">
-              {hoerTask.part.kind === 'choice' ? (
+              {exam.hv.part.kind === 'choice' ? (
                 <ChoiceQuestions
-                  questions={hoerTask.part.questions}
-                  onChecked={(r) => record('hoeren', hoerTask.id, hoerTask.title, r)}
+                  questions={exam.hv.part.questions}
+                  onChecked={(r) => record('hv', 'hoeren', exam.hv.id, exam.hv.title, r)}
                 />
               ) : (
                 <HoerGapFill
-                  part={hoerTask.part}
-                  onChecked={(r) => record('hoeren', hoerTask.id, hoerTask.title, r)}
+                  part={exam.hv.part}
+                  onChecked={(r) => record('hv', 'hoeren', exam.hv.id, exam.hv.title, r)}
                 />
               )}
             </div>
@@ -248,8 +351,8 @@ export default function Simulation() {
         {cur === 'schreiben' && (
           <div className="mx-auto flex h-full max-w-3xl flex-col gap-3">
             <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <h2 className="font-semibold text-slate-900">{schreibTopic.title}</h2>
-              <p className="mt-1 text-sm text-slate-600">{schreibTopic.prompt}</p>
+              <h2 className="font-semibold text-slate-900">{exam.schreib.title}</h2>
+              <p className="mt-1 text-sm text-slate-600">{exam.schreib.prompt}</p>
             </div>
             <div className="text-sm text-slate-500">
               {essay.trim() ? essay.trim().split(/\s+/).length : 0} Wörter
@@ -267,14 +370,14 @@ export default function Simulation() {
           <div className="mx-auto max-w-2xl space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-brand-50 p-8">
               <span className="inline-block rounded-full bg-brand-100 px-3 py-1 text-xs font-semibold text-brand-700">
-                Präsentation
+                {exam.sprech.type === 'praesentation' ? 'Präsentation' : 'Diskussion / Zitat'}
               </span>
-              <h2 className="mt-3 text-xl font-semibold text-slate-900">{sprechTopic.title}</h2>
-              <p className="mt-2 text-slate-700">{sprechTopic.prompt}</p>
+              <h2 className="mt-3 text-xl font-semibold text-slate-900">{exam.sprech.title}</h2>
+              <p className="mt-2 text-slate-700">{exam.sprech.prompt}</p>
             </div>
             <p className="text-sm text-slate-500">
-              Die Aufnahme machst du auf der Seite „Mündlicher Ausdruck". Zum Abschluss
-              der Simulation klicke auf „Beenden".
+              Die Aufnahme machst du auf der Seite „Mündlicher Ausdruck". Zum Abschluss der
+              Simulation klicke auf „Beenden".
             </p>
           </div>
         )}
@@ -289,7 +392,7 @@ export default function Simulation() {
         >
           ← Zurück
         </Button>
-        {step < steps.length - 1 ? (
+        {step < STEPS.length - 1 ? (
           <Button onClick={() => setStep((s) => s + 1)}>Weiter →</Button>
         ) : (
           <Button onClick={finish}>Simulation beenden</Button>
