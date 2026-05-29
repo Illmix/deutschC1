@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-slate-100 text-slate-800;
+  }
+}
+
+@layer components {
+  /* Highlightable reading text: user-selected phrases stay marked */
+  .reading mark {
+    @apply bg-yellow-200 rounded px-0.5;
+  }
+}
+
+/* Custom highlight color while selecting in the reading pane */
+.reading ::selection {
+  background: #fde68a;
+}

@@ -1,0 +1,19 @@
+node_modules
+dist
+.idea
+dist-ssr
+*.local
+.DS_Store
+.vscode/*
+Ausdruck_2026_v1.docx
+HV_2025_v0.docx
+LV1_2025_v1.docx
+Presentation_2026_v1.docx
+LV3_2025_v1.docx
+Zitat_2024_v1.docx
+MP_2025_v1.docx
+SB_2025_v0.docx
+LV2_2025_v1.docx
+# Project exclude paths
+/vite.config.d.ts
+/vite.config.js
