@@ -1,14 +1,16 @@
-import type { LesenTask, SectionMeta } from '../types'
+import type { LesenTask, SbTask, SectionMeta } from '../types'
 import { lesenTasks as lesenTeil1Tasks } from './lesen'
 import { lesenTeil2Tasks } from './lesenTeil2'
 import { lesenTeil3Tasks } from './lesenTeil3'
+import { sbTasks as sbBaseTasks } from './sprachbausteine'
+import { sbSolvedTasks } from './sbSolved'
 
 export const lesenTasks: LesenTask[] = [
   ...lesenTeil1Tasks,
   ...lesenTeil2Tasks,
   ...lesenTeil3Tasks,
 ]
-export { sbTasks } from './sprachbausteine'
+export const sbTasks: SbTask[] = [...sbBaseTasks, ...sbSolvedTasks]
 export { hoerTasks } from './hoeren'
 export { schreibenTopics, connectorGroups } from './schreiben'
 export { sprechenTopics } from './sprechen'
