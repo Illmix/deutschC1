@@ -46,16 +46,16 @@ export default function Lesen() {
         />
       </PageHeader>
 
-      <div className="flex-1 overflow-hidden px-8 py-5" key={task.id}>
+      <div className="flex flex-1 flex-col overflow-hidden px-8 py-5" key={task.id}>
         <p className="mb-3 text-sm text-slate-600">{task.instructions}</p>
         {result && <ResultBanner result={result} className="mb-3" />}
 
         {task.exercise.kind === 'drag-gaps' ? (
-          <div className="h-[calc(100%-3rem)]">
+          <div className="min-h-0 flex-1">
             <DragGaps exercise={task.exercise} onChecked={onChecked} />
           </div>
         ) : (
-          <div className="grid h-[calc(100%-3rem)] grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-2">
             <HighlightableText text={task.passage} />
             <div className="overflow-y-auto">
               {task.exercise.kind === 'rfx' ? (

@@ -37,7 +37,7 @@ export default function HighlightableText({ text }: { text: string }) {
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <div className="mb-2 flex items-center justify-between">
         <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">
           Lesetext — markieren mit der Maus
